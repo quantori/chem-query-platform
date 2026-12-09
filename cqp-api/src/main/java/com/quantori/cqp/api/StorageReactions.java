@@ -3,6 +3,7 @@ package com.quantori.cqp.api;
 import com.quantori.cqp.api.model.ExactParams;
 import com.quantori.cqp.api.model.Flattened;
 import com.quantori.cqp.api.model.ReactionParticipantRole;
+import com.quantori.cqp.api.model.SearchParams;
 import com.quantori.cqp.api.model.StorageRequest;
 import com.quantori.cqp.api.model.SubstructureParams;
 import com.quantori.cqp.api.model.upload.ReactionUploadDocument;
@@ -31,11 +32,11 @@ public interface StorageReactions extends DataStorage<ReactionUploadDocument, Fl
    * @return an iterator of found reactions
    */
   default List<SearchIterator<Flattened.Reaction>> searchIterator(StorageRequest storageRequest) {
-    String searchQuery = storageRequest.getExactParams().getSearchQuery();
     ReactionParticipantRole role = storageRequest.getRole();
     ReactionsFingerprintCalculator fingerprintCalculator = fingerPrintCalculator();
     return switch (storageRequest.getSearchType()) {
       case exact -> {
+        String searchQuery = storageRequest.getExactParams().getSearchQuery();
         byte[] exactFingerprint = fingerprintCalculator.exactFingerprint(searchQuery);
         yield storageRequest.getIndexIds().stream()
             .map(libraryId -> searchExact(new String[] {libraryId}, exactFingerprint,
@@ -45,6 +46,7 @@ public interface StorageReactions extends DataStorage<ReactionUploadDocument, Fl
 
       case substructure -> switch (role) {
         case reaction -> {
+          String searchQuery = searchQuery(storageRequest.getSubstructureParams(), storageRequest.getExactParams());
           byte[] substructureFingerprint = fingerprintCalculator.substructureReactionFingerprint(searchQuery);
           yield storageRequest.getIndexIds().stream()
               .map(libraryId -> searchReactions(new String[] {libraryId}, substructureFingerprint,
@@ -52,6 +54,7 @@ public interface StorageReactions extends DataStorage<ReactionUploadDocument, Fl
               .toList();
         }
         case reactant, product, spectator, solvent, catalyst -> {
+          String searchQuery = searchQuery(storageRequest.getSubstructureParams(), storageRequest.getExactParams());
           byte[] substructureFingerprint = fingerprintCalculator.substructureFingerprint(searchQuery);
           yield storageRequest.getIndexIds().stream()
               .map(libraryId -> searchSub(new String[] {libraryId}, substructureFingerprint,
@@ -73,6 +76,24 @@ public interface StorageReactions extends DataStorage<ReactionUploadDocument, Fl
       default -> throw new UnsupportedOperationException(
           String.format("Search type %s is not supported", storageRequest.getSearchType()));
     };
+  }
+
+  /**
+   * Get the search query of the parameters matching the search type. Requests that carry the query in other
+   * parameters are still supported through the fallback.
+   *
+   * @param params   parameters of the requested search type
+   * @param fallback parameters to take the query from if {@code params} has no query
+   * @return a search query
+   */
+  private static String searchQuery(SearchParams params, SearchParams fallback) {
+    if (params != null && params.getSearchQuery() != null && !params.getSearchQuery().isBlank()) {
+      return params.getSearchQuery();
+    }
+    if (fallback != null && fallback.getSearchQuery() != null && !fallback.getSearchQuery().isBlank()) {
+      return fallback.getSearchQuery();
+    }
+    return params == null ? null : params.getSearchQuery();
   }
 
   /**
