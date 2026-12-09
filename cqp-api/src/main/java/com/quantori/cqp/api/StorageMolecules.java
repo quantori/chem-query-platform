@@ -2,6 +2,7 @@ package com.quantori.cqp.api;
 
 import com.quantori.cqp.api.model.ExactParams;
 import com.quantori.cqp.api.model.Flattened;
+import com.quantori.cqp.api.model.SearchParams;
 import com.quantori.cqp.api.model.SearchProperty;
 import com.quantori.cqp.api.model.SimilarityParams;
 import com.quantori.cqp.api.model.SortParams;
@@ -55,7 +56,8 @@ public interface StorageMolecules extends DataStorage<Molecule, Flattened.Molecu
           .toList();
       }
       case similarity -> {
-        String searchQuery = storageRequest.getSubstructureParams().getSearchQuery();
+        String searchQuery =
+          searchQuery(storageRequest.getSimilarityParams(), storageRequest.getSubstructureParams());
         byte[] similarityFingerprint = fingerprintCalculator.similarityFingerprint(searchQuery);
         List<SearchProperty> properties = storageRequest.getProperties();
         yield storageRequest.getIndexIds().stream()
@@ -75,6 +77,24 @@ public interface StorageMolecules extends DataStorage<Molecule, Flattened.Molecu
           .toList();
       }
     };
+  }
+
+  /**
+   * Get the search query of the parameters matching the search type. Requests that carry the query in other
+   * parameters are still supported through the fallback.
+   *
+   * @param params   parameters of the requested search type
+   * @param fallback parameters to take the query from if {@code params} has no query
+   * @return a search query
+   */
+  private static String searchQuery(SearchParams params, SearchParams fallback) {
+    if (params != null && params.getSearchQuery() != null && !params.getSearchQuery().isBlank()) {
+      return params.getSearchQuery();
+    }
+    if (fallback != null && fallback.getSearchQuery() != null && !fallback.getSearchQuery().isBlank()) {
+      return fallback.getSearchQuery();
+    }
+    return params == null ? null : params.getSearchQuery();
   }
 
   /**
